@@ -301,9 +301,18 @@ index 0000000..0cb1a83
 +	return run()
 +}
 diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
-index fb8c876..81529b3 100644
+index fb8c876..cbdbd31 100644
 --- a/sysbox-fs/seccomp/tracer.go
 +++ b/sysbox-fs/seccomp/tracer.go
+@@ -455,7 +455,7 @@ func (t *syscallTracer) connHandler(c *net.UnixConn) {
+ 
+ 		// As per pidfd_open(2), a pidfd becomes readable when its associated pid
+ 		// terminates. Exit the polling loop when this occurs.
+-		if !t.seccompUnusedNotif && fds[1].Revents == unix.POLLIN {
++		if !t.seccompUnusedNotif && fds[1].Revents&unix.POLLIN != 0 {
+ 			logrus.Debugf("POLLIN event received on pidfd %d, pid %d, cntr %s",
+ 				pidfd, pid, formatter.ContainerID{cntrID})
+ 			break
 @@ -646,6 +646,7 @@ func (t *syscallTracer) processMount(
  	data := parsedArgs[3]
  

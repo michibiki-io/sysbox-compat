@@ -870,7 +870,7 @@ index fb83c9a..7f186e5 100644
  		return reject(err)
  	}
 diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
-index 81529b3..60414dd 100644
+index cbdbd31..54cf599 100644
 --- a/sysbox-fs/seccomp/tracer.go
 +++ b/sysbox-fs/seccomp/tracer.go
 @@ -26,6 +26,7 @@ import (

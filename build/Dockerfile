@@ -59,7 +59,14 @@ RUN CGO_ENABLED=1 go test ./mount -run '^TestSysfsRegistration(Snapshot|RootMeta
 RUN CGO_ENABLED=1 go test ./sysfstransfer
 RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(Proc(PolicyBeforeNestedTransfer|RequesterThreadPidfd|TransferInvalidNotificationDoesNotLaunch|TransferRealNotification)|RetryMountPropagationInKernel|FuseRequester(Descriptor|FilesystemIDs)|Fuse(TargetKeepsSelectedDescriptor|OverlayMountAncestry|BindAtimeOperation|WorkerReplyDeadline|WorkerSlots|WorkerProcess|LegacyMountFlags|RemountProtection))$' -count=1
 RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(PerfOutput|Cilium)' -count=1
-RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(_seccompFdPollAction|MountDispatchControls|MountRemountDirectError)$' -count=1
+RUN set -e; \
+    CGO_ENABLED=1 go test -v -tags 'netgo osusergo' ./seccomp \
+        -run '^Test(_seccompFdPollAction|MountDispatchControls|MountRemountDirectError)$' -count=1 \
+        > /tmp/sysbox-mount-tests.log 2>&1 || { cat /tmp/sysbox-mount-tests.log; exit 1; }; \
+    cat /tmp/sysbox-mount-tests.log; \
+    for test_name in Test_seccompFdPollAction TestMountDispatchControls TestMountRemountDirectError; do \
+        grep -q "^--- PASS: ${test_name} (" /tmp/sysbox-mount-tests.log; \
+    done
 RUN CGO_ENABLED=1 go build -buildvcs=false -trimpath -tags 'netgo osusergo' \
     -ldflags "-linkmode external -extldflags -static -X main.edition=Community -X main.version=$(cat /src/sysbox/VERSION)-proc-sysfs-transfer -X main.commitId=${FS_REV}+proc-sysfs-transfer" \
     -o /out/sysbox-fs ./cmd/sysbox-fs

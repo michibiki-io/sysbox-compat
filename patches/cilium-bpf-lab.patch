@@ -17,7 +17,7 @@ index 2738259..251bf0c 100644
  			DefaultAction: configs.Allow,
  			Architectures: []string{"amd64", "x86", "arm64", "arm"},
 diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
-index 60414dd..34d020f 100644
+index 54cf599..1bc5c43 100644
 --- a/sysbox-fs/seccomp/tracer.go
 +++ b/sysbox-fs/seccomp/tracer.go
 @@ -46,6 +46,8 @@ type sysResponse = libseccomp.ScmpNotifResp
