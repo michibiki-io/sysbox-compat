@@ -70,6 +70,14 @@ class Contracts(unittest.TestCase):
         self.assertIn("linux/arm64", build.build_command(lock, Path("artifacts"), "linux/arm64"))
         self.assertEqual(command[-1], ".")
 
+    def test_session_pidfd_exit_accepts_combined_poll_events(self):
+        # A reaped process can report POLLIN and POLLHUP together.
+        patch = (ROOT / "patches/proc-transfer.patch").read_text()
+        self.assertRegex(
+            patch,
+            r"(?m)^\+[ \t]*if !t\.seccompUnusedNotif && fds\[1\]\.Revents\s*&\s*unix\.POLLIN\s*!=\s*0\s*\{",
+        )
+
     def test_export_manifest(self):
         lock = build.load_lock()
         with tempfile.TemporaryDirectory() as work:

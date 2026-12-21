@@ -66,7 +66,7 @@
     "tests/runtime/verify-sys.py": "896c115941a61389cfc8aee0103d5e1b6b133372811237c081bd645a7832295b",
     "tests/runtime/verify.c": "4f4f34542b062437089f985cf91168250f5d62ad3eae7479aeaae8422e02986c",
     "tests/runtime/verify.sh": "192aa9a6df70f6a2dcbfdfa3928a933e56734a07fd81a99da71442dd1575f312",
-    "tests/static/test_contracts.py": "c7e6fe2738ea5889c2e483407e5b415b7091d4afbd245ec2708e0b80fab862d7",
+    "tests/static/test_contracts.py": "5bc7df9afc2689f5334e6647b37fe642134f2618c6f8dd816c07a9a78c16a45a",
     "tests/static/test_lifecycle.py": "e37dfe690b743a9e81167c89c98715e1b130ac7241be830fcfba96fe1c7a546c",
     "tests/static/test_proc_verifier.py": "7fc63ce2722ec9b73939bba815be74e016bd27e539665fcf5b67d7f52ad27696",
     "tests/static/test_sysfs.py": "9a8467bd47475a8548d0b4faefe4e8b90b16b2bac26d996e11883461d19d375a",
