@@ -25,7 +25,7 @@
 
 ### Overview
 
-Formerly Sysbox proc transfer, this source-only repository provides compatibility patches and C helpers for pinned Sysbox v0.7.1. The standard build includes procfs transfer, opt-in sysfs transfer and network-view FUSE repair, FUSE overlay mount compatibility, and narrowly scoped Cilium perf/JIT compatibility.
+Formerly Sysbox proc transfer, this source-only repository provides compatibility patches and C helpers for pinned Sysbox v0.7.2. The standard build includes procfs transfer, opt-in sysfs transfer and network-view FUSE repair, FUSE overlay mount compatibility, and narrowly scoped Cilium perf/JIT compatibility.
 
 Procfs transfer lets an unchanged, unprivileged-user bubblewrap `--proc /proc` invocation create procfs for its sandbox PID namespace. It preserves registered masks, read-only protections and User/PID/Mount isolation, including nonleader requests (Issue #3); outer read-only policy is normalized before nested dispatch. The transfer requires registered UID/GID maps, a direct child User namespace owning the target Mount/PID namespaces, and kernel support for procfs `pidns`, pidfds and the new mount APIs. These features do not grant general host mount or BPF permissions. See the [security model](docs/security-model.md) and [verification boundaries](docs/compatibility.md#verification-boundaries) for scope and limits; this is not a full security audit.
 
@@ -39,9 +39,9 @@ python3 scripts/build.py
 python3 scripts/build.py --platform linux/arm64 --output dist
 ```
 
-The default is a native build. `dist/` receives the four statically linked binaries `sysbox-fs`, `sysbox-runc`, `proc-mount-helper`, `sysfs-mount-helper`, and `manifest.json` using BuildKit local output from a scratch stage. The manifest records the output ELF architecture, component revisions, builder digest, generator version and input/output SHA-256 hashes without machine identities or local paths.
+The default is a native build. `dist/` receives the four statically linked binaries `sysbox-fs`, `sysbox-runc`, `proc-mount-helper`, `sysfs-mount-helper`, and `manifest.json` using BuildKit local output from a scratch stage. The manifest records the output ELF architecture, component revisions, builder digest, generator pins and input/output SHA-256 hashes without machine identities or local paths.
 
-[build/sources.lock.json](build/sources.lock.json) is the authoritative pin source. The wrapper supplies its values as Docker build arguments, checks source integrity hashes, and the builder checks root/component commits after recursive submodule initialization. IPC protobuf generation with `protoc-gen-go` v1.3.5 runs before building `sysbox-fs`. A focused upstream-package regression test verifies read-only policy normalization before nested dispatch without executing a helper or changing mounts. The patches retain upstream component paths and are applied at the Sysbox root. The namespace-entry C code is linked into `sysbox-fs`. The bundled `sysbox-runc` supplies the Cilium notifications.
+[build/sources.lock.json](build/sources.lock.json) is the authoritative pin source. The wrapper supplies its values as Docker build arguments, checks source integrity hashes, and the builder checks root/component commits after recursive submodule initialization. The build generates IPC protobuf messages and gRPC services with pinned `protoc-gen-go` and `protoc-gen-go-grpc` versions before building the runtime. A focused upstream-package regression test verifies read-only policy normalization before nested dispatch without executing a helper or changing mounts. The patches retain upstream component paths and are applied at the Sysbox root. The namespace-entry C code is linked into `sysbox-fs`. The bundled `sysbox-runc` supplies the Cilium notifications.
 
 Pinned inputs and recorded hashes do not establish byte-identical rebuilds. Builder apt repositories and upstream Go module availability remain external dependencies. A successful build on another architecture is compilation evidence only, not runtime validation. This repository publishes source, not binaries.
 
@@ -49,9 +49,9 @@ For nested rootful Docker on `fuse-overlayfs`, configure both paired helpers, `S
 
 ### Installation
 
-Deploy the matching `sysbox-fs` and `sysbox-runc` pair and both helpers from one manifest; use upstream `sysbox-mgr`, which is not a build output. Configure the OCI runtime entry to use the patched `sysbox-runc`, retaining host-specific wrapper settings. Set `SYSBOX_PROC_TRANSFER_HELPER` in the `sysbox-fs` daemon environment to the trusted proc helper's absolute installed path; unset preserves upstream proc dispatch. Protect both helper executables and the daemon environment from container callers. Host deployment is outside this repository.
+Deploy the matching `sysbox-fs` and `sysbox-runc` pair and both helpers from one manifest; Pair them with the upstream v0.7.2 `sysbox-mgr` at `a14866548fcbb62aba5052e73c81e7c1b9bfc8b2`. The manager, runtime and locked IPC revision must match for read-only anchors and special-volume protection. Configure the OCI runtime entry to use the patched `sysbox-runc`, retaining host-specific wrapper settings. Set `SYSBOX_PROC_TRANSFER_HELPER` in the `sysbox-fs` daemon environment to the trusted proc helper's absolute installed path; unset preserves upstream proc dispatch. Protect both helper executables and the daemon environment from container callers. Host deployment is outside this repository.
 
-The separate [sysbox-compat-nix v0.3.0 package](https://github.com/michibiki-io/sysbox-compat-nix/tree/v0.3.0) provides the canonical Flake output `sysbox-compat` for `aarch64-linux` and `x86_64-linux`; `default`, `sysbox-proc-transfer` and `sysbox-cilium-lab` are aliases. Its Sysbox proc transfer NixOS module selects the daemon and proc helper; configure the runtime separately. Follow the [NixOS instructions](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/README.md#use-with-nixos) and pin the full packaging commit. The daemon/runtime need their Nix store closure; both helpers (`bin/proc-mount-helper` and `bin/sysfs-mount-helper`) are statically linked. Native package CI checks builds and focused tests, not full runtime support.
+The separate [sysbox-compat-nix v0.3.0 package](https://github.com/michibiki-io/sysbox-compat-nix/tree/v0.3.0) provides the canonical Flake output `sysbox-compat` for `aarch64-linux` and `x86_64-linux`; `default`, `sysbox-proc-transfer` and `sysbox-cilium-lab` are aliases. Its Sysbox proc transfer NixOS module selects the daemon and proc helper; configure the runtime separately. Follow the [NixOS instructions](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/README.md#use-with-nixos) and pin the full packaging commit. The daemon/runtime need their Nix store closure; both helpers (`bin/proc-mount-helper` and `bin/sysfs-mount-helper`) are statically linked. That package is based on v0.7.1. A v0.7.2 downstream build needs the new source and generator pins and the matching manager. Native package CI checks builds and focused tests.
 
 ### Sysfs opt-in
 
@@ -61,7 +61,7 @@ Use [runtime instructions](tests/runtime/README.md#new-sysfs-and-network-checks)
 
 ### Cilium compatibility
 
-The standard v0.7.1 Sysbox build includes the Cilium perf output and JIT probe handlers; `SYSBOX_EXPERIMENT_PERF_OUTPUT` is not required. The host must provide cgroup v2, delegated bpffs and a BPF token, and per-job cgroup registration with cleanup. Existing OCI seccomp denials take precedence; authorization and supported request shapes are limited to the documented native amd64/arm64 cases. Out-of-scope requests retain kernel behavior. Perf checks establish FD and ring setup, not event delivery; JIT responses are limited to documented scalars. For kind, prepare delegated bpffs and writable `/etc/sysctl.d` before Cilium init containers run. See [standard build and host requirements](docs/cilium-lab.md#standard-build-and-host-requirements).
+The standard v0.7.2 Sysbox build includes the Cilium perf output and JIT probe handlers; `SYSBOX_EXPERIMENT_PERF_OUTPUT` is not required. The host must provide cgroup v2, delegated bpffs and a BPF token, and per-job cgroup registration with cleanup. Existing OCI seccomp denials take precedence; authorization and supported request shapes are limited to the documented native amd64/arm64 cases. Out-of-scope requests retain kernel behavior. Perf checks establish FD and ring setup, not event delivery; JIT responses are limited to documented scalars. For kind, prepare delegated bpffs and writable `/etc/sysctl.d` before Cilium init containers run. See [standard build and host requirements](docs/cilium-lab.md#standard-build-and-host-requirements).
 
 The separate, optional `cilium-warning-agent` Nix output is a standalone Cilium v1.20.4 Agent for disposable TCX recovery and socket termination tests. It is not part of the standard Sysbox build or required for stock Agent use. See [warning-specific test procedure](docs/cilium-lab.md#separate-cilium-patch-for-the-warnings) and the [Nix package instructions](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/README.md#optional-cilium-warning-agent).
 
@@ -96,7 +96,7 @@ Other modes are `dead-requester`, `unsupported-flags`, and `mapped-launcher`. `O
 
 The runner also checks nonleader TID != TGID mounts in distinct Mount namespaces, with an independent observer and all visible registered proc submounts. For deterministic exit/invalidation/exec race cases, compile and run the trusted test-only checkpoint harness described in [design](docs/design.md) and [runtime commands](tests/runtime/README.md). Thread pidfds require `PIDFD_THREAD`; unsupported acquisition returns the original errno and never falls back to a TGID or an unprotected mount.
 
-CI runs focused checks and a native container build from public inputs. It does not run the supported Sysbox runtime environment. Historical runtime evidence is revision-specific:
+CI runs focused checks and native container builds on amd64 and arm64 from public inputs. It does not run the supported Sysbox runtime environment. Historical runtime evidence is revision-specific:
 
 - Procfs: the updated pair passed nonleader and lifecycle checks on 2026-10-14; the corrected verifier passed on 2026-10-16, both on arm64/Linux 7.1.0/Sysbox 0.7.1/bubblewrap 0.9.0. Actual kernels missing the optional proc entries remain untested.
 - New sysfs and FUSE network view: supplemental arm64/Linux 7.1 tests passed on 2026-10-15 with the initial sysfs pair. Later pairs have narrower recorded results. The unchanged downstream v0.4.1 suite failed at interleave after eight fresh-sysfs cases; later checks were unrun. Portable oracle corrections are not a new runtime pass. **AC7 remains deferred/unrun on genuine amd64/6.18.18-talos, Sysbox 0.7.1 and bwrap 0.12.0 until talos-sysbox-installer integration.**
@@ -121,7 +121,7 @@ Original helper, validation, build tooling and documentation use the root [MIT l
 
 ### 概要
 
-旧称 Sysbox proc transfer の本リポジトリは、固定した Sysbox v0.7.1 向けの互換パッチと C 製の補助プログラム（helper）のソースを公開します。
+旧称 Sysbox proc transfer の本リポジトリは、固定した Sysbox v0.7.2 向けの互換パッチと C 製の補助プログラム（helper）のソースを公開します。
 標準ビルドには procfs 転送、任意で有効にする sysfs 転送とネットワーク表示用の FUSE 修正、FUSE overlay マウントの互換機能、および対象を限定した Cilium の perf/JIT 互換機能が含まれます。
 
 一般ユーザーの bubblewrap 呼び出しを変更せず、`--proc /proc` で sandbox 自身の PID 名前空間に対応する procfs を作成します。
@@ -159,7 +159,7 @@ manifest は ELF のアーキテクチャ、コンポーネントのリビジョ
 固定値の正本は [build/sources.lock.json](build/sources.lock.json) です。
 ビルドスクリプトは固定値を Docker のビルド引数に渡し、ソースの整合性をハッシュで確認します。
 ビルダーはサブモジュールを再帰的に初期化した後、ルートと各コンポーネントのコミットを確認します。
-`protoc-gen-go` v1.3.5 による IPC protobuf 生成を `sysbox-fs` のビルドより先に実行します。
+固定した `protoc-gen-go` と `protoc-gen-go-grpc` で IPC のメッセージとサービスを生成してからランタイムをビルドします。
 upstream パッケージ内の回帰テストで、helper の実行や mount の変更なしに、入れ子の名前空間を扱う分岐より前の読み取り専用属性の継承を確認します。
 パッチは upstream のコンポーネントパスを保持し、Sysbox のルートディレクトリで適用します。
 名前空間に入る処理の C コードは `sysbox-fs` にリンクします。標準ビルドの `sysbox-runc` は Cilium 用の通知を設定します。
@@ -172,7 +172,7 @@ upstream パッケージ内の回帰テストで、helper の実行や mount の
 ### 導入
 
 同じ manifest の `sysbox-fs` と `sysbox-runc` の対、および両方の helper を導入します。
-`sysbox-mgr` は上流版を使い、ビルドの出力には含めません。
+`sysbox-mgr` は上流 v0.7.2 のコミット `a14866548fcbb62aba5052e73c81e7c1b9bfc8b2` を組み合わせます。読み取り専用アンカーと特殊ボリュームの保護を適用するには、manager、runtime、固定した IPC をそろえてください。
 ホスト固有のラッパー設定を保持し、OCI ランタイムに修正版 `sysbox-runc` を指定します。
 `sysbox-fs` の環境変数 `SYSBOX_PROC_TRANSFER_HELPER` に、信頼する proc helper の実行ファイルの絶対パスを指定します。
 未設定の場合は従来の proc mount 処理を使用します。
@@ -184,7 +184,7 @@ upstream パッケージ内の回帰テストで、helper の実行や mount の
 NixOS の proc 転送用モジュールはデーモンと proc helper を選択し、ランタイムは別途設定します。
 [NixOS の導入手順](https://github.com/michibiki-io/sysbox-compat-nix/blob/v0.3.0/README.md#nixos-で利用する) に従い、パッケージの完全なコミット SHA を固定してください。
 デーモンとランタイムには Nix ストア上の依存が必要で、両 helper（`bin/proc-mount-helper` と `bin/sysfs-mount-helper`）は静的リンクです。
-パッケージのネイティブ CI はビルドと個別テストを対象とし、実行時の全面的な対応を保証しません。
+このパッケージのベースは v0.7.1 です。下流を v0.7.2 に移行するには、ソースと生成ツールの固定値、および manager の更新が必要です。パッケージのネイティブ CI ではビルドと個別テストを確認します。
 
 ### sysfs の有効化
 
@@ -203,7 +203,7 @@ installer、ホスト daemon、cluster の設定変更は提供しません。
 
 ### Cilium 互換機能
 
-Sysbox v0.7.1 の標準ビルドは Cilium の perf 出力と JIT プローブを扱い、`SYSBOX_EXPERIMENT_PERF_OUTPUT` の設定は不要です。
+Sysbox v0.7.2 の標準ビルドは Cilium の perf 出力と JIT プローブを扱い、`SYSBOX_EXPERIMENT_PERF_OUTPUT` の設定は不要です。
 ホストには cgroup v2、委譲する bpffs と BPF token、ジョブ単位の cgroup 登録と後片付けが必要です。
 既存の OCI seccomp による拒否が優先され、認可や要求の条件は文書に記載したネイティブ amd64/arm64 の範囲に限ります。
 対象外の要求はカーネルの処理に委ねます。
@@ -268,7 +268,7 @@ runner は TID と TGID が異なる非 leader の mount を、異なる Mount n
 thread pidfd には `PIDFD_THREAD` が必要で、未対応の場合は元の errno で拒否します。
 TGID への置き換えや保護のない mount への fallback はありません。
 
-CI は静的検査と、公開されている入力からのネイティブコンテナビルドを実行します。
+CI は amd64 と arm64 で、公開入力を使った静的検査とネイティブコンテナビルドを実行します。
 対応する Sysbox 環境での実行時検証は行いません。
 過去の実行時検証は、それぞれのリビジョンに限った証跡です。
 

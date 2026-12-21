@@ -7,16 +7,16 @@ ARG IPC_REV
 ARG LIBS_REV
 ARG FUSE_REV
 ARG PROTOC_GEN_GO
+ARG PROTOC_GEN_GO_GRPC
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git patch make protobuf-compiler libprotobuf-dev gcc libc6-dev libseccomp-dev libapparmor-dev pkg-config ca-certificates \
     && test -s /usr/include/google/protobuf/timestamp.proto \
     && mkdir -p /usr/local/include \
     && ln -s /usr/include/google /usr/local/include/google \
     && rm -rf /var/lib/apt/lists/*
-# Upstream IPC Makefiles use the legacy --go_out=plugins=grpc interface.
-RUN go install "${PROTOC_GEN_GO}"
+RUN go install "${PROTOC_GEN_GO}" && go install "${PROTOC_GEN_GO_GRPC}"
 WORKDIR /src
-RUN git clone --depth 1 --branch v0.7.1 https://github.com/nestybox/sysbox.git \
+RUN git clone --depth 1 --branch v0.7.2 https://github.com/nestybox/sysbox.git \
     && cd sysbox \
     && test "$(git rev-parse HEAD)" = "$ROOT_REV" \
     && git submodule update --init --recursive sysbox-fs sysbox-ipc sysbox-libs sysbox-runc \
@@ -29,12 +29,15 @@ COPY patches/proc-transfer.patch /src/proc-transfer.patch
 COPY patches/sysfs-transfer.patch /src/sysfs-transfer.patch
 COPY patches/fuse-overlay-mount.patch /src/fuse-overlay-mount.patch
 COPY patches/cilium-bpf-lab.patch /src/cilium-bpf.patch
-RUN cd /src/sysbox && patch -p1 < /src/proc-transfer.patch \
-    && patch -p1 < /src/sysfs-transfer.patch && patch -p1 < /src/fuse-overlay-mount.patch \
-    && patch -p1 < /src/cilium-bpf.patch
+RUN cd /src/sysbox && patch --batch --forward --fuzz=0 -p1 < /src/proc-transfer.patch \
+    && patch --batch --forward --fuzz=0 -p1 < /src/sysfs-transfer.patch \
+    && patch --batch --forward --fuzz=0 -p1 < /src/fuse-overlay-mount.patch \
+    && patch --batch --forward --fuzz=0 -p1 < /src/cilium-bpf.patch
 RUN PATH="/go/bin:$PATH" make -C /src/sysbox/sysbox-ipc sysbox-ipc \
     && test -s /src/sysbox/sysbox-ipc/sysboxFsGrpc/sysboxFsProtobuf/sysboxFsProtobuf.pb.go \
-    && test -s /src/sysbox/sysbox-ipc/sysboxMgrGrpc/sysboxMgrProtobuf/sysboxMgrProtobuf.pb.go
+    && test -s /src/sysbox/sysbox-ipc/sysboxFsGrpc/sysboxFsProtobuf/sysboxFsProtobuf_grpc.pb.go \
+    && test -s /src/sysbox/sysbox-ipc/sysboxMgrGrpc/sysboxMgrProtobuf/sysboxMgrProtobuf.pb.go \
+    && test -s /src/sysbox/sysbox-ipc/sysboxMgrGrpc/sysboxMgrProtobuf/sysboxMgrProtobuf_grpc.pb.go
 WORKDIR /src/sysbox/sysbox-fs
 COPY tests/upstream/proc_policy_test.go /src/sysbox/sysbox-fs/seccomp/proc_policy_test.go
 COPY tests/upstream/fuse_mount_target_test.go /src/sysbox/sysbox-fs/seccomp/fuse_mount_target_test.go
@@ -54,15 +57,16 @@ COPY tests/upstream/fuse_identity_test.go /src/sysbox/sysbox-fs/bazil/fs/lookup_
 RUN cd bazil && CGO_ENABLED=1 go test $(find fs -maxdepth 1 -name '*.go' ! -name '*_test.go' -print) fs/lookup_identity_test.go -run '^Test(LookupIdentityFreshAttributes|GetattrDispatchInode|NetworkReadDirDispatch)$' -count=1
 RUN CGO_ENABLED=1 go test ./mount -run '^TestSysfsRegistration(Snapshot|RootMetadata)$' -count=1
 RUN CGO_ENABLED=1 go test ./sysfstransfer
-RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(Proc(PolicyBeforeNestedTransfer|RequesterThreadPidfd|TransferInvalidNotificationDoesNotLaunch|TransferRealNotification)|RetryMountPropagationInKernel|FuseRequester(Descriptor|FilesystemIDs)|Fuse(TargetKeepsSelectedDescriptor|OverlayMountAncestry|BindAtimeOperation|WorkerReplyDeadline|WorkerSlots|WorkerProcess|LegacyMountFlags))$' -count=1
+RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(Proc(PolicyBeforeNestedTransfer|RequesterThreadPidfd|TransferInvalidNotificationDoesNotLaunch|TransferRealNotification)|RetryMountPropagationInKernel|FuseRequester(Descriptor|FilesystemIDs)|Fuse(TargetKeepsSelectedDescriptor|OverlayMountAncestry|BindAtimeOperation|WorkerReplyDeadline|WorkerSlots|WorkerProcess|LegacyMountFlags|RemountProtection))$' -count=1
 RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(PerfOutput|Cilium)' -count=1
+RUN CGO_ENABLED=1 go test -tags 'netgo osusergo' ./seccomp -run '^Test(_seccompFdPollAction|MountDispatchControls|MountRemountDirectError)$' -count=1
 RUN CGO_ENABLED=1 go build -buildvcs=false -trimpath -tags 'netgo osusergo' \
-    -ldflags "-linkmode external -extldflags -static -X main.edition=Community -X main.version=0.7.1-proc-sysfs-transfer -X main.commitId=${FS_REV}+proc-sysfs-transfer" \
+    -ldflags "-linkmode external -extldflags -static -X main.edition=Community -X main.version=$(cat /src/sysbox/VERSION)-proc-sysfs-transfer -X main.commitId=${FS_REV}+proc-sysfs-transfer" \
     -o /out/sysbox-fs ./cmd/sysbox-fs
 WORKDIR /src/sysbox/sysbox-runc
 RUN CGO_ENABLED=1 go test -tags 'seccomp apparmor idmapped_mnt netgo osusergo' ./libsysbox/syscont -run '^TestCiliumNotificationsByDefault$' -count=1
 RUN CGO_ENABLED=1 go build -buildvcs=false -trimpath -tags 'seccomp apparmor idmapped_mnt netgo osusergo' \
-    -ldflags "-linkmode external -extldflags -static -X main.version=0.7.1-proc-sysfs-transfer -X main.commitId=${RUNC_REV}+proc-sysfs-transfer" \
+    -ldflags "-linkmode external -extldflags -static -X main.version=$(cat /src/sysbox/VERSION)-proc-sysfs-transfer -X main.commitId=${RUNC_REV}+proc-sysfs-transfer" \
     -o /out/sysbox-runc .
 COPY helper/sysfs-mount-helper.c /src/sysfs-mount-helper.c
 RUN cc -O2 -Wall -Wextra -Werror -static /src/sysfs-mount-helper.c -o /out/sysfs-mount-helper

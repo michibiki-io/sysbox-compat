@@ -3,7 +3,7 @@
   "components": {
     "fs": {
       "repository": "https://github.com/nestybox/sysbox-fs.git",
-      "revision": "c3d2ebc65102e32e74e383675f03b45556326888"
+      "revision": "201ec1380ba5af0c8a677b718c7c3805af2b280c"
     },
     "fuse": {
       "repository": "https://github.com/nestybox/fuse.git",
@@ -11,35 +11,38 @@
     },
     "ipc": {
       "repository": "https://github.com/nestybox/sysbox-ipc.git",
-      "revision": "f05151f4b4c1df63d7fd241577ca032905c1bd0e"
+      "revision": "2e39ef01a0aace7fb3c599c97a5f82d1e7117773"
     },
     "libs": {
       "repository": "https://github.com/nestybox/sysbox-libs.git",
-      "revision": "cacac19395528afa42b467a980b05d8d1c6d646c"
+      "revision": "af547406cfca19a8a41f5830e06791d776f9ab7e"
     },
     "root": {
       "repository": "https://github.com/nestybox/sysbox.git",
-      "revision": "82881aaaf2ce22ad0ff81487f458162908cb933f"
+      "revision": "f1c8b73c05ef0a83e062370e0d6331560f7c529c"
     },
     "runc": {
       "repository": "https://github.com/nestybox/sysbox-runc.git",
-      "revision": "081856cc5d17e7095f066b08d0eca6bb0b515c47"
+      "revision": "583e8008fcf5018a40201c28505a500292fe2c83"
     }
   },
-  "generator": "github.com/golang/protobuf/protoc-gen-go@v1.3.5",
-  "schema_version": 1,
+  "generators": {
+    "protoc-gen-go": "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.10",
+    "protoc-gen-go-grpc": "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1"
+  },
+  "schema_version": 2,
   "source_sha256": {
-    "docs/cilium-lab.md": "534a0fb2b8e6e08adefcfb47cfa8b9a4d948a89c0040899ddb8e06317096a639",
+    "docs/cilium-lab.md": "f2810442c188a98bf5c3a386559f8d6d3d130a6f96bccf1f0c967d8796a1de84",
     "docs/compatibility.md": "7bfc6ebee2462f06273392537f792a9beebdc7a48696c2e5883c5988446ac213",
     "helper/fuse-mount-lookup.h": "6f77ae66c662c511bddadbf487f5c4f652433f4f4f8f1522c8ae6fe7985ef930",
     "helper/proc-mount-helper.c": "aba64dfae89810f9ba08de7c94f1aae5745c26821446db81de7528f719d6e3fb",
     "helper/sysfs-mount-helper.c": "1c0319b8e9ab67418a70c579ba880772ae00cb15b0bda0d1b26fafdfe2e3760b",
-    "patches/cilium-bpf-lab.patch": "e106bdcd1b6df1ea528ab0e9cbbdcf3591c1eb1379ab93947db4fae8240e1da9",
+    "patches/cilium-bpf-lab.patch": "427a2b08a86ff69bc2a45c5f90e0114998a7bf67a06ca09178a0fcbae6d2c555",
     "patches/cilium-v1.20.4-warning-lab.patch": "c9918be5c8a4d4afa256ae9838b0fa2c3878805cc5dcfe50d3dc1850c04cac74",
-    "patches/fuse-overlay-mount.patch": "bd2f4c1a737af8610bba37131d8e9755121e5df9fc145b68fa6ab049958ea4b6",
-    "patches/proc-transfer.patch": "d7a6b3962fe4d58eeed0537660f226d3542bccb71dc0c29c8069b5d61fe88838",
-    "patches/sysfs-transfer.patch": "6880096cc27c9709621f7125786a4f7d4c1234bff2109a35c008cca3711ab3de",
-    "scripts/build-cilium-lab.py": "f2e312fad0913f8b378af116b4b45101a759ddb52fef07cdb8a63153991e3549",
+    "patches/fuse-overlay-mount.patch": "7ef58b8facc4cc217c1070025b64d05093e39d6ead3dd90fc56750559a578e47",
+    "patches/proc-transfer.patch": "37d5589a6fedb73e84a424e480ede356a463bc00e1686c7104fe2ee50b6c4b76",
+    "patches/sysfs-transfer.patch": "a30f3ae4232d15549701f6f58dc4dbde3891210374c667975f6fb075afd322b5",
+    "scripts/build-cilium-lab.py": "3b6c79121b7af350a74c684d89b68972dd2c041d86e4d59ea42d8be94e9bdefd",
     "tests/runtime/README.md": "9a1103d6e1130c8b779a309479f81aa852215421f84de286857af7c3fa6bb309",
     "tests/runtime/buildkit-fuse-bind.patch": "eadf6952326d9933bfbfeb7548a44b000169238fe5a13dc672b0f0e176b6f4fb",
     "tests/runtime/checkpoint-requester.c": "26a5776f56b13b1748c879ba5821fdfae0f21e1c17dc2085d4a3f5360f239077",
@@ -63,7 +66,7 @@
     "tests/runtime/verify-sys.py": "896c115941a61389cfc8aee0103d5e1b6b133372811237c081bd645a7832295b",
     "tests/runtime/verify.c": "4f4f34542b062437089f985cf91168250f5d62ad3eae7479aeaae8422e02986c",
     "tests/runtime/verify.sh": "192aa9a6df70f6a2dcbfdfa3928a933e56734a07fd81a99da71442dd1575f312",
-    "tests/static/test_contracts.py": "810429b0441bff06202ae650242bc99c0ed196dbacfcaea143f509ef5ad0f694",
+    "tests/static/test_contracts.py": "c7e6fe2738ea5889c2e483407e5b415b7091d4afbd245ec2708e0b80fab862d7",
     "tests/static/test_lifecycle.py": "e37dfe690b743a9e81167c89c98715e1b130ac7241be830fcfba96fe1c7a546c",
     "tests/static/test_proc_verifier.py": "7fc63ce2722ec9b73939bba815be74e016bd27e539665fcf5b67d7f52ad27696",
     "tests/static/test_sysfs.py": "9a8467bd47475a8548d0b4faefe4e8b90b16b2bac26d996e11883461d19d375a",
@@ -78,7 +81,7 @@
     "tests/unit/sysfs-liveness.c": "743b655ca0bb32439bbbd989fccb2863f8f199f7c2c787eba20db838eee3e9f9",
     "tests/upstream/fuse_container_test.go": "f34e26e22398cbdd7449f06bba687f067bbfee1340ae18214a4aa97106178a04",
     "tests/upstream/fuse_identity_test.go": "7b818a130b9e33ab6d3e830182e0c38779144ca9ba5a3d44032b73cc0815e519",
-    "tests/upstream/fuse_mount_target_test.go": "23a6bc367d2ca3369dae25b0886500ddaf7229068ec8023ce3faeb06a022298d",
+    "tests/upstream/fuse_mount_target_test.go": "efd8cada600db42886bad44891e6de1b5a77c3937d5476e519cf60de14cdf509",
     "tests/upstream/mount_propagation_test.go": "5d68b7ae0cb4d0037094e77852bce91aefba9e8fbf8a1d7c5ae384670ea5efa3",
     "tests/upstream/proc_policy_test.go": "e10e42b47719dfef1b363239a5a8f12dab43cfc44b6b45722b4fcde2c37aa955",
     "tests/upstream/sysfs_dentry_test.go": "e66b607f2ebe2e15212937a9f884c75d8f3323f47818b05dc850c93d497a88f0",
@@ -86,5 +89,5 @@
     "tests/upstream/sysfs_policy_test.go": "433bd20a47be334c180ba147acecf9d0427a155086928adb90c6774c9d69661e",
     "tests/upstream/sysfs_snapshot_test.go": "acce66e91dafa77189714c86bb632cfa418defb85a35e9a40c6d05fcd6f413be"
   },
-  "upstream_tag": "v0.7.1"
+  "upstream_tag": "v0.7.2"
 }

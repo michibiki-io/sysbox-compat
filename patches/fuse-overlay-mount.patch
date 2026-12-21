@@ -733,18 +733,38 @@ index 0000000..21f9374
 +	return &fuseMountTarget{file: target, path: path}, binary.NativeEndian.Uint64(data[4:12]), nil
 +}
 diff --git a/sysbox-fs/seccomp/mount.go b/sysbox-fs/seccomp/mount.go
-index 021c8c1..1c85780 100644
+index 4dbc167..402d4cd 100644
 --- a/sysbox-fs/seccomp/mount.go
 +++ b/sysbox-fs/seccomp/mount.go
-@@ -33,6 +33,7 @@ type mountSyscallInfo struct {
+@@ -33,6 +33,15 @@ type mountSyscallInfo struct {
  	syscallCtx                        // syscall generic info
  	*domain.MountSyscallPayload       // mount-syscall specific details
  	notifyFd                    int32 // original seccomp listener; never passed to the helper
 +	fuseTarget                  *fuseMountTarget
++}
++
++// Linux ignores the legacy mount magic before interpreting mount flags.
++func normalizeMountFlags(flags uint64) uint64 {
++	if flags&unix.MS_MGC_MSK == unix.MS_MGC_VAL {
++		return flags &^ unix.MS_MGC_MSK
++	}
++	return flags
  }
  
  // Mount syscall processing wrapper instruction.
-@@ -104,8 +105,22 @@ func (m *mountSyscallInfo) process() (*sysResponse, error) {
+@@ -47,10 +56,7 @@ func (m *mountSyscallInfo) process() (*sysResponse, error) {
+ 		return nil, fmt.Errorf("unexpected mount-service-helper handler")
+ 	}
+ 
+-	// Linux ignores the legacy mount magic value before interpreting flags.
+-	if m.Flags&unix.MS_MGC_MSK == unix.MS_MGC_VAL {
+-		m.Flags &^= unix.MS_MGC_MSK
+-	}
++	m.Flags = normalizeMountFlags(m.Flags)
+ 
+ 	// Adjust mount attributes attending to the process' root path.
+ 	m.targetAdjust()
+@@ -79,8 +85,22 @@ func (m *mountSyscallInfo) process() (*sysResponse, error) {
  			return resp, nil
  		}
  
@@ -769,7 +789,7 @@ index 021c8c1..1c85780 100644
  			return m.processRemount(mip)
  		}
  
-@@ -141,6 +156,15 @@ func (m *mountSyscallInfo) process() (*sysResponse, error) {
+@@ -120,6 +140,15 @@ func (m *mountSyscallInfo) process() (*sysResponse, error) {
  		// Process bind-mounts whose source is a sysbox-fs base mount (as we
  		// want the submounts to also be bind-mounted at the target).
  		if m.Source != m.Target && mip.IsSysboxfsBaseMount(m.Source) {
@@ -850,7 +870,7 @@ index fb83c9a..7f186e5 100644
  		return reject(err)
  	}
 diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
-index 17a946f..feecbdf 100644
+index 81529b3..60414dd 100644
 --- a/sysbox-fs/seccomp/tracer.go
 +++ b/sysbox-fs/seccomp/tracer.go
 @@ -26,6 +26,7 @@ import (
@@ -861,24 +881,7 @@ index 17a946f..feecbdf 100644
  	unixIpc "github.com/nestybox/sysbox-ipc/unix"
  	"github.com/nestybox/sysbox-libs/formatter"
  	linuxUtils "github.com/nestybox/sysbox-libs/linuxUtils"
-@@ -586,6 +587,16 @@ func (t *syscallTracer) processSyscall(
- 	return resp, nil
- }
- 
-+// Linux strips the historical mount magic before interpreting the flags.
-+func normalizeMountFlags(flags uint64) uint64 {
-+	const legacyMask = 0xffff0000
-+	const legacyValue = 0xc0ed0000
-+	if flags&legacyMask == legacyValue {
-+		return flags &^ legacyMask
-+	}
-+	return flags
-+}
-+
- func (t *syscallTracer) processMount(
- 	req *sysRequest,
- 	fd int32,
-@@ -630,7 +641,7 @@ func (t *syscallTracer) processMount(
+@@ -661,7 +662,7 @@ func (t *syscallTracer) processMount(
  				Target: target,
  				FsType: fstype,
  				Data:   data,
@@ -887,7 +890,7 @@ index 17a946f..feecbdf 100644
  			},
  		},
  	}
-@@ -654,9 +665,29 @@ func (t *syscallTracer) processMount(
+@@ -685,9 +686,29 @@ func (t *syscallTracer) processMount(
  
  	// Verify the process has the proper rights to access the target and
  	// update it in case it requires path resolution.
@@ -919,7 +922,7 @@ index 17a946f..feecbdf 100644
  	}
  
  	// Collect process attributes required for mount execution.
-@@ -678,6 +709,20 @@ func (t *syscallTracer) processMount(
+@@ -709,6 +730,20 @@ func (t *syscallTracer) processMount(
  	return mount.process()
  }
  
@@ -940,7 +943,7 @@ index 17a946f..feecbdf 100644
  func (t *syscallTracer) processUmount(
  	req *sysRequest,
  	fd int32,
-@@ -729,6 +774,12 @@ func (t *syscallTracer) processUmount(
+@@ -760,6 +795,12 @@ func (t *syscallTracer) processUmount(
  	// update it in case it requires path resolution.
  	umount.Target, err = process.PathAccess(umount.Target, 0, true)
  	if err != nil {

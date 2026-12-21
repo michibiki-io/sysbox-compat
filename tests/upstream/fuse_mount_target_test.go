@@ -5,11 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/nestybox/sysbox-fs/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -144,6 +147,36 @@ func TestFuseBindAtimeOperation(t *testing.T) {
 			t.Errorf("mount flags %#x: got %q, want %q", tt.flags, got, tt.want)
 		}
 	}
+}
+
+func TestFuseRemountProtection(t *testing.T) {
+	const bindRemount = unix.MS_BIND | unix.MS_REMOUNT
+	t.Run("immutable mount", func(t *testing.T) {
+		m, _ := dispatchRequest(bindRemount|unix.MS_NOATIME, "fuse.fuse-overlayfs")
+		m.fuseTarget = &fuseMountTarget{path: m.Target}
+		got, err := m.process()
+		want := m.tracer.createErrorResponse(m.reqId, syscall.EPERM)
+		nss := m.tracer.service.nss.(*dispatchNSenter)
+		if err != nil || !reflect.DeepEqual(got, want) || len(nss.reqs) != 0 {
+			t.Fatalf("immutable mount did not retain remount protection: response=%+v err=%v", got, err)
+		}
+	})
+
+	t.Run("preserve readonly bind attributes", func(t *testing.T) {
+		const flags = bindRemount | unix.MS_RDONLY | unix.MS_NOSUID | unix.MS_NODEV | unix.MS_NOEXEC
+		m, _ := dispatchRequest(flags, "fuse.fuse-overlayfs")
+		m.fuseTarget = &fuseMountTarget{path: m.Target}
+		got, err := m.process()
+		want := m.tracer.createSuccessResponse(m.reqId)
+		nss := m.tracer.service.nss.(*dispatchNSenter)
+		if err != nil || !reflect.DeepEqual(got, want) || len(nss.reqs) != 1 {
+			t.Fatalf("expected one direct remount: response=%+v err=%v", got, err)
+		}
+		payload := *nss.reqs[0].Payload.(*[]*domain.MountSyscallPayload)
+		if len(payload) != 1 || payload[0].Target != m.fuseTarget.path || payload[0].Flags != flags {
+			t.Fatalf("direct remount changed the validated target or protections: %+v", payload)
+		}
+	})
 }
 
 func TestFuseWorkerReplyDeadline(t *testing.T) {

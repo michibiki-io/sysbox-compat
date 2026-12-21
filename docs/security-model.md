@@ -70,7 +70,7 @@ descriptor. If the deadline expires, the daemon returns `ETIMEDOUT`. An action
 that already finished in the kernel may have taken effect before its reply
 was lost. The pinned upstream reaper uses
 `TryLock` and `Wait4(..., WNOHANG, ...)`.
-[Upstream reaper implementation](https://github.com/nestybox/sysbox-fs/blob/c3d2ebc65102e32e74e383675f03b45556326888/nsenter/reaper.go#L78-L90)
+[Upstream reaper implementation](https://github.com/nestybox/sysbox-fs/blob/201ec1380ba5af0c8a677b718c7c3805af2b280c/nsenter/reaper.go#L78-L90)
 
 `pipe-max-size` is a global kernel value. Its read path uses the trusted
 procfs directly to keep FUSE reads out of the requester's mount namespace.
@@ -185,7 +185,7 @@ immutable unmount を許可しており、専用の Mount 名前空間で新し�
 マウント構成を読み取ります。すでに認可した対象の FD は待機中も保持する場合があります。
 期限に達すると `ETIMEDOUT` を返します。カーネル内で操作が完了してから応答が
 失われた場合は、変更が反映されていることがあります。固定版 upstream の reaper は `TryLock` と `Wait4(..., WNOHANG, ...)` を使います。
-[upstream の reaper 実装](https://github.com/nestybox/sysbox-fs/blob/c3d2ebc65102e32e74e383675f03b45556326888/nsenter/reaper.go#L78-L90)
+[upstream の reaper 実装](https://github.com/nestybox/sysbox-fs/blob/201ec1380ba5af0c8a677b718c7c3805af2b280c/nsenter/reaper.go#L78-L90)
 
 `pipe-max-size` はカーネル全体の値です。読み取りには信頼済みの procfs を使い、
 要求元の Mount 名前空間に入り直す処理を避けます。書き込みは拒否します。

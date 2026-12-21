@@ -17,10 +17,10 @@ index 2738259..251bf0c 100644
  			DefaultAction: configs.Allow,
  			Architectures: []string{"amd64", "x86", "arm64", "arm"},
 diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
-index 7781d7b..b964dd3 100644
+index 60414dd..34d020f 100644
 --- a/sysbox-fs/seccomp/tracer.go
 +++ b/sysbox-fs/seccomp/tracer.go
-@@ -45,6 +45,8 @@ type sysResponse = libseccomp.ScmpNotifResp
+@@ -46,6 +46,8 @@ type sysResponse = libseccomp.ScmpNotifResp
  
  // Slice of supported syscalls to monitor.
  var monitoredSyscalls = []string{
@@ -29,7 +29,7 @@ index 7781d7b..b964dd3 100644
  	"openat2",
  	"mount",
  	"umount2",
-@@ -150,6 +152,13 @@ func getSupportedCompatibleSyscalls(nativeArchId libseccomp.ScmpArch) map[libsec
+@@ -151,6 +153,13 @@ func getSupportedCompatibleSyscalls(nativeArchId libseccomp.ScmpArch) map[libsec
  			// TODO: Add x86 specific syscalls such as chown32
  			libseccomp.ArchX86: monitoredSyscalls,
  		}
@@ -43,7 +43,7 @@ index 7781d7b..b964dd3 100644
  	default:
  		return map[libseccomp.ScmpArch][]string{
  			nativeArchId: monitoredSyscalls,
-@@ -468,7 +477,7 @@ func (t *syscallTracer) process(
+@@ -507,7 +516,7 @@ func (t *syscallTracer) process(
  
  	// Process the incoming syscall and obtain response for seccomp-tracee.
  	resp, err := t.processSyscall(req, fd, cntrID)
@@ -52,7 +52,7 @@ index 7781d7b..b964dd3 100644
  		return
  	}
  
-@@ -488,19 +497,26 @@ func (t *syscallTracer) processSyscall(
+@@ -527,19 +536,26 @@ func (t *syscallTracer) processSyscall(
  		err  error
  	)
  

@@ -51,6 +51,9 @@ class Contracts(unittest.TestCase):
         self.assertEqual(args["BUILDER_IMAGE"], lock["builder"])
         self.assertIn("FROM ${BUILDER_IMAGE} AS build", dockerfile)
         self.assertIn('go install "${PROTOC_GEN_GO}"', dockerfile)
+        self.assertIn('go install "${PROTOC_GEN_GO_GRPC}"', dockerfile)
+        for name, argument in build.GENERATOR_ARGS.items():
+            self.assertEqual(args[argument], lock["generators"][name])
         for name, argument in build.COMPONENT_ARGS.items():
             component = lock["components"][name]
             self.assertEqual(args[argument], component["revision"])
@@ -80,6 +83,8 @@ class Contracts(unittest.TestCase):
                 (output / name).write_bytes(header + name.encode())
             record = build.manifest(lock, output)
             self.assertEqual(record["architecture"], "arm64")
+            self.assertEqual(record["upstream_tag"], lock["upstream_tag"])
+            self.assertEqual(record["generators"], lock["generators"])
             patch = "patches/cilium-bpf-lab.patch"
             self.assertEqual(record["input_sha256"][patch], build.sha256(ROOT / patch))
             self.assertEqual(set(record["output_sha256"]), {"sysbox-fs", "sysbox-runc", "proc-mount-helper", "sysfs-mount-helper"})
