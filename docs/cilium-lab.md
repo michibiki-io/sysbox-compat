@@ -10,7 +10,7 @@
 ### Standard build and host requirements
 
 `python3 scripts/build.py` applies the proc, sysfs, FUSE, and Sysbox Cilium
-compatibility patches to the pinned v0.7.1 sources. It tests default routing,
+compatibility patches to the pinned v0.7.2 sources. It tests default routing,
 registration scope, the perf event target and arguments, and both JIT probes.
 Install `sysbox-fs` and `sysbox-runc` from the same manifest alongside the two
 mount helpers. The pair routes the supported calls without
@@ -148,7 +148,7 @@ consume this patch.
 
 ### 標準ビルドとホスト側の前提
 
-`python3 scripts/build.py` は固定した v0.7.1 のソースに proc、sysfs、
+`python3 scripts/build.py` は固定した v0.7.2 のソースに proc、sysfs、
 FUSE、Sysbox の Cilium 互換パッチを適用します。既定の通知設定、登録範囲、
 perf イベントに渡す引数と cgroup、JIT プローブ 2 種をテストします。
 `sysbox-fs` と `sysbox-runc` はマウント用ヘルパーと同じ manifest

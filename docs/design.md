@@ -19,7 +19,7 @@ For an eligible nested request, `sysbox-fs` authenticates capabilities and crede
 
 A private staging Mount namespace and bounded tmpfs hold a new proc tree. Registered protected mounts are cloned from the outer container, attached and checked for source identity/read-only retention. A sacrificial child User/Mount namespace locks the submounts and transfers a detached tree back to the worker. The worker reaps the child, discards staging, enters the target Mount namespace and checks requester liveness immediately before transfer. The final `move_mount` attaches the locked tree to the pinned target. Earlier failures leave the target unchanged.
 
-The patch also guards synchronous helper waiters against global nsenter reaping and treats transient seccomp listener `POLLERR` as nonterminal. Timeout, parent death signals, pidfd checks and synchronous waits bound lifecycle handling.
+The patch guards synchronous helper waiters against global nsenter reaping. Upstream v0.7.2 retries a transient seccomp listener `POLLERR`. The daemon treats `POLLIN` on the session pidfd as process exit, including when `POLLHUP` accompanies it. Timeout, parent death signals, pidfd checks and synchronous waits bound lifecycle handling.
 
 
 The protocol is unchanged: no seccomp listener is passed to the helper. Checkpoints are:
@@ -106,7 +106,7 @@ worker は child を reap して staging を破棄し、target Mount namespace �
 最後の `move_mount` で固定した target に locked tree を取り付けます。
 それ以前の失敗では target を変更しません。
 
-patch は同期 helper の wait を global nsenter reaping から保護し、一時的な seccomp listener の `POLLERR` を終了条件にしません。
+patch は同期 helper の wait を global nsenter reaping から保護します。上流 v0.7.2 は一時的な seccomp listener の `POLLERR` が発生したときに再試行します。デーモンは、セッションの pidfd で `POLLIN` を受け取るとプロセスの終了と判断します。`POLLHUP` を同時に受け取った場合も同じです。
 timeout、parent death signal、pidfd 検査、同期 wait で lifecycle を制御します。
 
 

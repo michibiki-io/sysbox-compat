@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "build/sources.lock.json"
 COMPONENT_ARGS = {"root": "ROOT_REV", "fs": "FS_REV", "runc": "RUNC_REV",
                   "ipc": "IPC_REV", "libs": "LIBS_REV", "fuse": "FUSE_REV"}
+GENERATOR_ARGS = {"protoc-gen-go": "PROTOC_GEN_GO", "protoc-gen-go-grpc": "PROTOC_GEN_GO_GRPC"}
+IPC_GENERATORS = {
+    "protoc-gen-go": "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.10",
+    "protoc-gen-go-grpc": "google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1",
+}
 
 
 def sha256(path):
@@ -20,15 +25,15 @@ def sha256(path):
 
 def load_lock():
     lock = json.loads(LOCK.read_text())
-    if lock["schema_version"] != 1 or set(lock["components"]) != set(COMPONENT_ARGS):
+    if lock["schema_version"] != 2 or set(lock["components"]) != set(COMPONENT_ARGS):
         raise ValueError("unsupported source lock")
     for component in lock["components"].values():
         if not re.fullmatch(r"[0-9a-f]{40}", component["revision"]):
             raise ValueError("source revision must be an immutable commit")
     if not re.fullmatch(r"golang:1\.27\.2-trixie@sha256:[0-9a-f]{64}", lock["builder"]):
         raise ValueError("builder must be digest pinned")
-    if lock["generator"] != "github.com/golang/protobuf/protoc-gen-go@v1.3.5":
-        raise ValueError("legacy IPC generator required")
+    if lock["generators"] != IPC_GENERATORS:
+        raise ValueError("pinned protobuf and gRPC generators required")
     for name, digest in lock["source_sha256"].items():
         if sha256(ROOT / name) != digest:
             raise ValueError(f"source integrity mismatch: {name}")
@@ -40,7 +45,8 @@ def build_command(lock, output, platform=None):
                "--target", "export", "--output", f"type=local,dest={output}"]
     if platform:
         command += ["--platform", platform]
-    arguments = {"BUILDER_IMAGE": lock["builder"], "PROTOC_GEN_GO": lock["generator"]}
+    arguments = {"BUILDER_IMAGE": lock["builder"]}
+    arguments.update({argument: lock["generators"][name] for name, argument in GENERATOR_ARGS.items()})
     arguments.update({argument: lock["components"][name]["revision"]
                       for name, argument in COMPONENT_ARGS.items()})
     for name, value in arguments.items():
@@ -64,9 +70,10 @@ def manifest(lock, output):
         raise ValueError("paired outputs have different architectures")
     inputs = sorted(set(lock["source_sha256"]) |
                     {".dockerignore", "build/Dockerfile", "build/sources.lock.json", "scripts/build.py", "tests/upstream/proc_policy_test.go"})
-    return {"schema_version": 1, "architecture": architectures.pop(),
+    return {"schema_version": lock["schema_version"], "upstream_tag": lock["upstream_tag"],
+            "architecture": architectures.pop(),
             "sources": lock["components"], "builder": lock["builder"],
-            "generator": lock["generator"],
+            "generators": lock["generators"],
             "input_sha256": {name: sha256(ROOT / name) for name in inputs},
             "output_sha256": {name: sha256(output / name) for name in names}}
 

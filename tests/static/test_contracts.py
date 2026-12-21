@@ -51,6 +51,9 @@ class Contracts(unittest.TestCase):
         self.assertEqual(args["BUILDER_IMAGE"], lock["builder"])
         self.assertIn("FROM ${BUILDER_IMAGE} AS build", dockerfile)
         self.assertIn('go install "${PROTOC_GEN_GO}"', dockerfile)
+        self.assertIn('go install "${PROTOC_GEN_GO_GRPC}"', dockerfile)
+        for name, argument in build.GENERATOR_ARGS.items():
+            self.assertEqual(args[argument], lock["generators"][name])
         for name, argument in build.COMPONENT_ARGS.items():
             component = lock["components"][name]
             self.assertEqual(args[argument], component["revision"])
@@ -67,6 +70,14 @@ class Contracts(unittest.TestCase):
         self.assertIn("linux/arm64", build.build_command(lock, Path("artifacts"), "linux/arm64"))
         self.assertEqual(command[-1], ".")
 
+    def test_session_pidfd_exit_accepts_combined_poll_events(self):
+        # A reaped process can report POLLIN and POLLHUP together.
+        patch = (ROOT / "patches/proc-transfer.patch").read_text()
+        self.assertRegex(
+            patch,
+            r"(?m)^\+[ \t]*if !t\.seccompUnusedNotif && fds\[1\]\.Revents\s*&\s*unix\.POLLIN\s*!=\s*0\s*\{",
+        )
+
     def test_export_manifest(self):
         lock = build.load_lock()
         with tempfile.TemporaryDirectory() as work:
@@ -80,6 +91,8 @@ class Contracts(unittest.TestCase):
                 (output / name).write_bytes(header + name.encode())
             record = build.manifest(lock, output)
             self.assertEqual(record["architecture"], "arm64")
+            self.assertEqual(record["upstream_tag"], lock["upstream_tag"])
+            self.assertEqual(record["generators"], lock["generators"])
             patch = "patches/cilium-bpf-lab.patch"
             self.assertEqual(record["input_sha256"][patch], build.sha256(ROOT / patch))
             self.assertEqual(set(record["output_sha256"]), {"sysbox-fs", "sysbox-runc", "proc-mount-helper", "sysfs-mount-helper"})

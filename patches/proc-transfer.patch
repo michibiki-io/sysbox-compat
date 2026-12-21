@@ -1,5 +1,5 @@
 diff --git a/sysbox-fs/nsenter/event.go b/sysbox-fs/nsenter/event.go
-index e7481a5..28dc6c6 100644
+index afad4d7..a628ede 100644
 --- a/sysbox-fs/nsenter/event.go
 +++ b/sysbox-fs/nsenter/event.go
 @@ -612,15 +612,55 @@ func (e *NSenterEvent) SendRequest() error {
@@ -84,10 +84,23 @@ index 1ca3ac1..a56c624 100644
  	return &nsenterService{
  		reaper: newZombieReaper(),
 diff --git a/sysbox-fs/seccomp/mount.go b/sysbox-fs/seccomp/mount.go
-index 7b56220..08eee7c 100644
+index 8337260..dabcc20 100644
 --- a/sysbox-fs/seccomp/mount.go
 +++ b/sysbox-fs/seccomp/mount.go
-@@ -163,5 +163,8 @@ func (m *mountSyscallInfo) processProcMount(
+@@ -30,8 +30,9 @@ import (
+ 
+ // MountSyscall information structure.
+ type mountSyscallInfo struct {
+-	syscallCtx                  // syscall generic info
+-	*domain.MountSyscallPayload // mount-syscall specific details
++	syscallCtx                        // syscall generic info
++	*domain.MountSyscallPayload       // mount-syscall specific details
++	notifyFd                    int32 // original seccomp listener; never passed to the helper
+ }
+ 
+ // Mount syscall processing wrapper instruction.
+@@ -174,6 +175,9 @@ func (m *mountSyscallInfo) processProcMount(
+ 	if payload == nil {
  		return nil, fmt.Errorf("Could not construct procMount payload")
  	}
 +	if response, handled, err := m.processNestedProcMount(); handled {
@@ -98,6 +111,7 @@ index 7b56220..08eee7c 100644
  	nss := m.tracer.service.nss
 diff --git a/sysbox-fs/seccomp/proc_transfer.go b/sysbox-fs/seccomp/proc_transfer.go
 new file mode 100644
+index 0000000..0cb1a83
 --- /dev/null
 +++ b/sysbox-fs/seccomp/proc_transfer.go
 @@ -0,0 +1,185 @@
@@ -287,10 +301,10 @@ new file mode 100644
 +	return run()
 +}
 diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
-index 7781d7b..c952f2a 100644
+index fb8c876..cbdbd31 100644
 --- a/sysbox-fs/seccomp/tracer.go
 +++ b/sysbox-fs/seccomp/tracer.go
-@@ -423,19 +423,26 @@ func (t *syscallTracer) connHandler(c *net.UnixConn) {
+@@ -455,7 +455,7 @@ func (t *syscallTracer) connHandler(c *net.UnixConn) {
  
  		// As per pidfd_open(2), a pidfd becomes readable when its associated pid
  		// terminates. Exit the polling loop when this occurs.
@@ -299,30 +313,16 @@ index 7781d7b..c952f2a 100644
  			logrus.Debugf("POLLIN event received on pidfd %d, pid %d, cntr %s",
  				pidfd, pid, formatter.ContainerID{cntrID})
  			break
- 		}
+@@ -646,6 +646,7 @@ func (t *syscallTracer) processMount(
+ 	data := parsedArgs[3]
  
--		// Exit the polling loop whenever the received event on the seccomp-fd is not
--		// the expected one.
--		if fds[0].Revents != unix.POLLIN {
-+		// seccomp_notify_poll() returns POLLERR if a signal interrupts its
-+		// notify_lock acquisition. This is transient (e.g. Go SIGURG), not
-+		// evidence that the filter has no users. Closing its listener here
-+		// makes every later intercepted syscall fail with ENOSYS.
-+		// HUP without pending readable notifications and NVAL are terminal.
-+		if fds[0].Revents&unix.POLLNVAL != 0 ||
-+			(fds[0].Revents&unix.POLLHUP != 0 && fds[0].Revents&unix.POLLIN == 0) {
- 			logrus.Debugf("Non-POLLIN event received on fd %d, pid %d, cntr %s",
- 				fd, pid, formatter.ContainerID{cntrID})
- 			break
- 		}
-+		if fds[0].Revents&unix.POLLIN == 0 {
-+			continue
-+		}
- 
- 		// Retrieves seccomp-notification message. Notice that we will not 'break'
- 		// upon error detection as libseccomp/kernel could return non-fatal errors
+ 	mount := &mountSyscallInfo{
++		notifyFd: fd,
+ 		syscallCtx: syscallCtx{
+ 			syscallNum: int32(req.Data.Syscall),
+ 			reqId:      req.ID,
 diff --git a/sysbox-runc/libcontainer/nsenter/nsexec.c b/sysbox-runc/libcontainer/nsenter/nsexec.c
-index 1b1b1b51..335f58c6 100644
+index 1b1b1b5..335f58c 100644
 --- a/sysbox-runc/libcontainer/nsenter/nsexec.c
 +++ b/sysbox-runc/libcontainer/nsenter/nsexec.c
 @@ -1236,10 +1236,24 @@ void nsexec(void)
@@ -352,19 +352,3 @@ index 1b1b1b51..335f58c6 100644
  				bail("setgid failed");
  
  			if (!config.is_rootless_euid && config.is_setgroup) {
-diff --git a/sysbox-fs/seccomp/mount.go b/sysbox-fs/seccomp/mount.go
---- a/sysbox-fs/seccomp/mount.go
-+++ b/sysbox-fs/seccomp/mount.go
-@@ -33,2 +33,3 @@
--	syscallCtx                  // syscall generic info
--	*domain.MountSyscallPayload // mount-syscall specific details
-+	syscallCtx                        // syscall generic info
-+	*domain.MountSyscallPayload       // mount-syscall specific details
-+	notifyFd                    int32 // original seccomp listener; never passed to the helper
-diff --git a/sysbox-fs/seccomp/tracer.go b/sysbox-fs/seccomp/tracer.go
---- a/sysbox-fs/seccomp/tracer.go
-+++ b/sysbox-fs/seccomp/tracer.go
-@@ -610,2 +610,3 @@
- 	mount := &mountSyscallInfo{
-+		notifyFd: fd,
- 		syscallCtx: syscallCtx{

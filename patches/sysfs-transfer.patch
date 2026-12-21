@@ -1,7 +1,8 @@
 diff --git a/sysbox-fs/bazil/fs/serve.go b/sysbox-fs/bazil/fs/serve.go
+index d441517..efb349e 100644
 --- a/sysbox-fs/bazil/fs/serve.go
 +++ b/sysbox-fs/bazil/fs/serve.go
-@@ -103,6 +103,12 @@
+@@ -103,6 +103,12 @@ type Node interface {
  	Attr(ctx context.Context, attr *fuse.Attr) error
  }
  
@@ -14,20 +15,20 @@ diff --git a/sysbox-fs/bazil/fs/serve.go b/sysbox-fs/bazil/fs/serve.go
  type NodeGetattrer interface {
  	// Getattr obtains the standard metadata for the receiver.
  	// It should store that metadata in resp.
-@@ -285,6 +291,12 @@
- 
- type HandleReadAller interface {
+@@ -287,6 +293,12 @@ type HandleReadAller interface {
  	ReadAll(ctx context.Context) ([]byte, error)
-+}
-+
+ }
+ 
 +// HandleReadDirAllUncached opts namespace-dependent directories out of the
 +// per-handle data cache. Each request must use its actual requester metadata.
 +type HandleReadDirAllUncached interface {
 +	ReadDirAllUncached() bool
- }
- 
++}
++
  type HandleReadDirAller interface {
-@@ -571,13 +583,19 @@
+ 	ReadDirAll(ctx context.Context, req *fuse.ReadRequest) ([]fuse.Dirent, error)
+ }
+@@ -571,13 +583,19 @@ func (c *Server) saveNode(inode uint64, node Node) (id fuse.NodeID, gen uint64)
  	c.meta.Lock()
  	defer c.meta.Unlock()
  
@@ -49,7 +50,7 @@ diff --git a/sysbox-fs/bazil/fs/serve.go b/sysbox-fs/bazil/fs/serve.go
  	if n := len(c.freeNode); n > 0 {
  		id = c.freeNode[n-1]
  		c.freeNode = c.freeNode[:n-1]
-@@ -588,7 +606,7 @@
+@@ -588,7 +606,7 @@ func (c *Server) saveNode(inode uint64, node Node) (id fuse.NodeID, gen uint64)
  		c.node = append(c.node, sn)
  	}
  	sn.generation = c.nodeGen
@@ -58,7 +59,7 @@ diff --git a/sysbox-fs/bazil/fs/serve.go b/sysbox-fs/bazil/fs/serve.go
  	return id, sn.generation
  }
  
-@@ -1077,6 +1095,9 @@
+@@ -1077,6 +1095,9 @@ func (c *Server) handleRequest(ctx context.Context, node Node, snode *serveNode,
  			if err := n.Getattr(ctx, r, s); err != nil {
  				return err
  			}
@@ -68,7 +69,7 @@ diff --git a/sysbox-fs/bazil/fs/serve.go b/sysbox-fs/bazil/fs/serve.go
  		} else {
  			if err := snode.attr(ctx, &s.Attr); err != nil {
  				return err
-@@ -1378,13 +1399,17 @@
+@@ -1378,13 +1399,17 @@ func (c *Server) handleRequest(ctx context.Context, node Node, snode *serveNode,
  		s := &fuse.ReadResponse{Data: make([]byte, 0, r.Size)}
  		if r.Dir {
  			if h, ok := handle.(HandleReadDirAller); ok {
@@ -88,21 +89,22 @@ diff --git a/sysbox-fs/bazil/fs/serve.go b/sysbox-fs/bazil/fs/serve.go
  					dirs, err := h.ReadDirAll(ctx, r)
  					if err != nil {
  						return err
-@@ -1395,6 +1420,12 @@
- 							dir.Inode = c.dynamicInode(snode.inode, dir.Name)
+@@ -1396,6 +1421,12 @@ func (c *Server) handleRequest(ctx context.Context, node Node, snode *serveNode,
  						}
  						data = fuse.AppendDirent(data, dir)
-+					}
+ 					}
 +					if uncached {
 +						fuseutil.HandleRead(r, s, data)
 +						done(s)
 +						r.Respond(s)
 +						return nil
- 					}
++					}
  					shandle.readData = data
  				}
+ 				fuseutil.HandleRead(r, s, shandle.readData)
 diff --git a/sysbox-fs/domain/sysfs.go b/sysbox-fs/domain/sysfs.go
 new file mode 100644
+index 0000000..080f55f
 --- /dev/null
 +++ b/sysbox-fs/domain/sysfs.go
 @@ -0,0 +1,25 @@
@@ -132,9 +134,10 @@ new file mode 100644
 +	return path == base || (len(path) > len(base) && path[:len(base)+1] == base+"/")
 +}
 diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
+index 8a8d971..d6fa517 100644
 --- a/sysbox-fs/fuse/dir.go
 +++ b/sysbox-fs/fuse/dir.go
-@@ -18,10 +18,12 @@
+@@ -18,10 +18,12 @@ package fuse
  
  import (
  	"context"
@@ -147,7 +150,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  	"time"
  
  	"github.com/nestybox/sysbox-fs/domain"
-@@ -89,14 +91,14 @@
+@@ -89,14 +91,14 @@ func (d *Dir) Lookup(
  	//     user-ns as long as user-ns-nesting continue to be unsupported).
  	d.server.RLock()
  	node, ok := d.server.nodeDB[path]
@@ -164,7 +167,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return nil, fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -121,12 +123,22 @@
+@@ -121,12 +123,22 @@ func (d *Dir) Lookup(
  		Pid:       req.Pid,
  		Uid:       req.Uid,
  		Gid:       req.Gid,
@@ -188,7 +191,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		return nil, fuse.ENOENT
  	}
  
-@@ -163,14 +175,23 @@
+@@ -163,14 +175,23 @@ func (d *Dir) Lookup(
  		newNode = NewFile(handlerReq, &fuseAttrs, d.File.server)
  	}
  
@@ -213,7 +216,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  
  	return newNode, nil
  }
-@@ -182,7 +203,7 @@
+@@ -182,7 +203,7 @@ func (d *Dir) Open(
  	resp *fuse.OpenResponse) (fs.Handle, error) {
  
  	// Ensure operation is generated from within a registered sys container.
@@ -222,7 +225,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return nil, fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -205,15 +226,15 @@
+@@ -205,16 +226,16 @@ func (d *Dir) Create(
  
  	logrus.Debugf("Requested Create() operation for entry %v (req ID=%#x)", req.Name, uint64(req.ID))
  
@@ -236,12 +239,13 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		return nil, nil, fmt.Errorf("Could not find container originating this request (pid %v)",
  			req.Pid)
  	}
--
--	path := filepath.Join(d.path, req.Name)
  
+-	path := filepath.Join(d.path, req.Name)
+-
  	// New ionode reflecting the path of the element to be created.
  	ionode := d.server.service.ios.NewIOnode(req.Name, path, 0)
-@@ -234,7 +255,7 @@
+ 	ionode.SetOpenFlags(int(req.Flags))
+@@ -234,7 +255,7 @@ func (d *Dir) Create(
  		Pid:       req.Pid,
  		Uid:       req.Uid,
  		Gid:       req.Gid,
@@ -250,7 +254,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  	}
  
  	// Handler execution. 'Open' handler will create new element if requesting
-@@ -282,7 +303,7 @@
+@@ -282,7 +303,7 @@ func (d *Dir) ReadDirAll(ctx context.Context, req *fuse.ReadRequest) ([]fuse.Dir
  	logrus.Debugf("Requested ReadDirAll() on directory %v (req ID=%#v)", d.path, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -259,7 +263,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return nil, fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -305,13 +326,16 @@
+@@ -305,13 +326,16 @@ func (d *Dir) ReadDirAll(ctx context.Context, req *fuse.ReadRequest) ([]fuse.Dir
  		Pid:       req.Pid,
  		Uid:       req.Uid,
  		Gid:       req.Gid,
@@ -277,7 +281,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		return nil, fuse.ENOENT
  	}
  
-@@ -349,7 +373,7 @@
+@@ -349,7 +373,7 @@ func (d *Dir) Mkdir(ctx context.Context, req *fuse.MkdirRequest) (fs.Node, error
  	logrus.Debugf("Requested Mkdir() on directory %v (Req ID=%#v)", req.Name, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -286,7 +290,7 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return nil, fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -373,3 +397,104 @@
+@@ -373,3 +397,104 @@ func (d *Dir) Forget() {
  
  	d.File.Forget()
  }
@@ -392,9 +396,10 @@ diff --git a/sysbox-fs/fuse/dir.go b/sysbox-fs/fuse/dir.go
 +	return node, true
 +}
 diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
+index 41d9381..70698f1 100644
 --- a/sysbox-fs/fuse/file.go
 +++ b/sysbox-fs/fuse/file.go
-@@ -42,7 +42,8 @@
+@@ -42,7 +42,8 @@ type File struct {
  	attr *fuse.Attr
  
  	// Skip remapping uid/gid values.
@@ -404,7 +409,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  
  	// Pointer to parent fuseService hosting this file/dir.
  	server *fuseServer
-@@ -97,7 +98,7 @@
+@@ -97,7 +98,7 @@ func (f *File) Attr(ctx context.Context, a *fuse.Attr) error {
  	// (around 1/3rd extra file-ops), but that's the price to pay to be able
  	// to offer a consistent experience: users will always see the proper
  	// node attrs, regardless of the timing of the incoming file-ops.
@@ -413,7 +418,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  		a.Valid = time.Duration(0)
  	} else {
  		a.Valid = time.Duration(AttribCacheTimeout)
-@@ -118,7 +119,7 @@
+@@ -118,7 +119,7 @@ func (f *File) Open(
  		f.path, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -422,7 +427,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return nil, fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -140,7 +141,7 @@
+@@ -140,7 +141,7 @@ func (f *File) Open(
  		Pid:       req.Pid,
  		Uid:       req.Uid,
  		Gid:       req.Gid,
@@ -431,7 +436,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  	}
  
  	// Handler execution.
-@@ -214,7 +215,7 @@
+@@ -214,7 +215,7 @@ func (f *File) Read(
  		f.path, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -440,7 +445,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -237,7 +238,7 @@
+@@ -237,7 +238,7 @@ func (f *File) Read(
  		Gid:       req.Gid,
  		Offset:    req.Offset,
  		Data:      make([]byte, req.Size),
@@ -449,7 +454,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  	}
  
  	// Handler execution.
-@@ -261,7 +262,7 @@
+@@ -261,7 +262,7 @@ func (f *File) Write(
  		f.path, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -458,7 +463,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -283,7 +284,7 @@
+@@ -283,7 +284,7 @@ func (f *File) Write(
  		Uid:       req.Uid,
  		Gid:       req.Gid,
  		Data:      req.Data,
@@ -467,7 +472,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  	}
  
  	// Handler execution.
-@@ -305,7 +306,7 @@
+@@ -305,7 +306,7 @@ func (f *File) Readlink(
  		f.path, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -476,7 +481,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)", req.Pid)
  		return "", fmt.Errorf("Could not find container originating this request (pid %v)", req.Pid)
  	}
-@@ -324,7 +325,7 @@
+@@ -324,7 +325,7 @@ func (f *File) Readlink(
  		Pid:       req.Pid,
  		Uid:       req.Uid,
  		Gid:       req.Gid,
@@ -485,7 +490,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  	}
  
  	// Handler execution.
-@@ -347,7 +348,7 @@
+@@ -347,7 +348,7 @@ func (f *File) Setattr(
  		f.path, uint64(req.ID))
  
  	// Ensure operation is generated from within a registered sys container.
@@ -494,7 +499,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  		logrus.Errorf("Could not find the container originating this request (pid %v)",
  			req.Pid)
  		return fmt.Errorf("Could not find container originating this request (pid %v)",
-@@ -372,6 +373,12 @@
+@@ -372,6 +373,12 @@ func (f *File) Forget() {
  	f.server.Lock()
  	defer f.server.Unlock()
  
@@ -507,7 +512,7 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
  	if _, ok := f.server.nodeDB[f.path]; !ok {
  		return
  	}
-@@ -438,3 +445,44 @@
+@@ -438,3 +445,44 @@ func convertFileInfoToFuse(info os.FileInfo) fuse.Attr {
  
  	return a
  }
@@ -553,9 +558,10 @@ diff --git a/sysbox-fs/fuse/file.go b/sysbox-fs/fuse/file.go
 +
 +func (f *File) LookupProtocolInode() uint64 { return f.attr.Inode }
 diff --git a/sysbox-fs/fuse/server.go b/sysbox-fs/fuse/server.go
+index c4804f1..8e3aa60 100644
 --- a/sysbox-fs/fuse/server.go
 +++ b/sysbox-fs/fuse/server.go
-@@ -32,19 +32,21 @@
+@@ -32,19 +32,21 @@ import (
  
  // FuseServer class in charge of running/hosting sysbox-fs' FUSE server features.
  type fuseServer struct {
@@ -590,14 +596,13 @@ diff --git a/sysbox-fs/fuse/server.go b/sysbox-fs/fuse/server.go
  }
  
  func NewFuseServer(
-@@ -52,12 +54,16 @@
+@@ -52,12 +54,16 @@ func NewFuseServer(
  	mountpoint string,
  	container domain.ContainerIface,
  	service *FuseServerService) domain.FuseServerIface {
--
 +	return newFuseServer(path, mountpoint, container, container, service)
 +}
-+
+ 
 +func newFuseServer(path, mountpoint string, stateCntr, serveCntr domain.ContainerIface, service *FuseServerService) *fuseServer {
  	srv := &fuseServer{
 -		path:       path,
@@ -612,7 +617,7 @@ diff --git a/sysbox-fs/fuse/server.go b/sysbox-fs/fuse/server.go
  	}
  
  	return srv
-@@ -186,6 +192,7 @@
+@@ -186,6 +192,7 @@ func (s *fuseServer) Destroy() error {
  
  	// Unset pointers for GC purposes.
  	s.container = nil
@@ -620,7 +625,7 @@ diff --git a/sysbox-fs/fuse/server.go b/sysbox-fs/fuse/server.go
  	s.server = nil
  	s.root = nil
  	s.service = nil
-@@ -247,3 +254,13 @@
+@@ -247,3 +254,13 @@ func (s *fuseServer) SetCntrRegComplete() {
  func (s *fuseServer) IsCntrRegCompleted() bool {
  	return s.cntrReg
  }
@@ -635,9 +640,10 @@ diff --git a/sysbox-fs/fuse/server.go b/sysbox-fs/fuse/server.go
 +	return s.container
 +}
 diff --git a/sysbox-fs/fuse/service.go b/sysbox-fs/fuse/service.go
+index edd2972..c79b22e 100644
 --- a/sysbox-fs/fuse/service.go
 +++ b/sysbox-fs/fuse/service.go
-@@ -108,10 +108,11 @@
+@@ -108,10 +108,11 @@ func (fss *FuseServerService) CreateFuseServer(serveCntr, stateCntr domain.Conta
  		return errors.New("FuseServer with invalid mountpoint")
  	}
  
@@ -650,7 +656,7 @@ diff --git a/sysbox-fs/fuse/service.go b/sysbox-fs/fuse/service.go
  		fss,
  	)
  
-@@ -129,7 +130,7 @@
+@@ -129,7 +130,7 @@ func (fss *FuseServerService) CreateFuseServer(serveCntr, stateCntr domain.Conta
  
  	// Store newly created fuse-server.
  	fss.Lock()
@@ -660,9 +666,10 @@ diff --git a/sysbox-fs/fuse/service.go b/sysbox-fs/fuse/service.go
  
  	logrus.Debugf("Created fuse server for container %s", cntrId)
 diff --git a/sysbox-fs/handler/implementations/passThrough.go b/sysbox-fs/handler/implementations/passThrough.go
+index 8e3c9d7..412526b 100644
 --- a/sysbox-fs/handler/implementations/passThrough.go
 +++ b/sysbox-fs/handler/implementations/passThrough.go
-@@ -60,6 +60,12 @@
+@@ -60,6 +60,12 @@ var PassThrough_Handler = &PassThrough{
  func (h *PassThrough) Lookup(
  	n domain.IOnodeIface,
  	req *domain.HandlerRequest) (os.FileInfo, error) {
@@ -675,7 +682,7 @@ diff --git a/sysbox-fs/handler/implementations/passThrough.go b/sysbox-fs/handle
  
  	logrus.Debugf("Executing Lookup() for req-id: %#x, handler: %s, resource: %s",
  		req.ID, h.Name, n.Name())
-@@ -127,6 +133,9 @@
+@@ -132,6 +138,9 @@ func (h *PassThrough) OpenWithNS(
  	n domain.IOnodeIface,
  	req *domain.HandlerRequest,
  	namespaces []domain.NStype) (bool, error) {
@@ -685,7 +692,7 @@ diff --git a/sysbox-fs/handler/implementations/passThrough.go b/sysbox-fs/handle
  
  	logrus.Debugf("Executing Open() for req-id: %#x, handler: %s, resource: %s",
  		req.ID, h.Name, n.Name())
-@@ -185,6 +194,14 @@
+@@ -190,6 +199,14 @@ func (h *PassThrough) ReadWithNS(
  	n domain.IOnodeIface,
  	req *domain.HandlerRequest,
  	namespaces []domain.NStype) (int, error) {
@@ -700,7 +707,7 @@ diff --git a/sysbox-fs/handler/implementations/passThrough.go b/sysbox-fs/handle
  
  	var (
  		sz  int
-@@ -329,6 +346,14 @@
+@@ -359,6 +376,14 @@ func (h *PassThrough) WriteWithNS(
  func (h *PassThrough) ReadDirAll(
  	n domain.IOnodeIface,
  	req *domain.HandlerRequest) ([]os.FileInfo, error) {
@@ -715,7 +722,7 @@ diff --git a/sysbox-fs/handler/implementations/passThrough.go b/sysbox-fs/handle
  
  	logrus.Debugf("Executing ReadDirAll() for req-id: %#x, handler: %s, resource: %s",
  		req.ID, h.Name, n.Name())
-@@ -383,6 +408,19 @@
+@@ -413,6 +438,19 @@ func (h *PassThrough) ReadDirAll(
  func (h *PassThrough) ReadLink(
  	n domain.IOnodeIface,
  	req *domain.HandlerRequest) (string, error) {
@@ -736,9 +743,10 @@ diff --git a/sysbox-fs/handler/implementations/passThrough.go b/sysbox-fs/handle
  	logrus.Debugf("Executing ReadLink() for req-id: %#x, handler: %s, resource: %s",
  		req.ID, h.Name, n.Name())
 diff --git a/sysbox-fs/handler/implementations/sysDevicesVirtual.go b/sysbox-fs/handler/implementations/sysDevicesVirtual.go
+index e112047..4d2c30c 100644
 --- a/sysbox-fs/handler/implementations/sysDevicesVirtual.go
 +++ b/sysbox-fs/handler/implementations/sysDevicesVirtual.go
-@@ -129,6 +129,9 @@
+@@ -129,6 +129,9 @@ func (h *SysDevicesVirtual) Lookup(
  func (h *SysDevicesVirtual) Open(
  	n domain.IOnodeIface,
  	req *domain.HandlerRequest) (bool, error) {
@@ -750,6 +758,7 @@ diff --git a/sysbox-fs/handler/implementations/sysDevicesVirtual.go b/sysbox-fs/
  		req.ID, h.Name, n.Name())
 diff --git a/sysbox-fs/handler/implementations/sysfsNetwork.go b/sysbox-fs/handler/implementations/sysfsNetwork.go
 new file mode 100644
+index 0000000..fb98de6
 --- /dev/null
 +++ b/sysbox-fs/handler/implementations/sysfsNetwork.go
 @@ -0,0 +1,93 @@
@@ -847,9 +856,10 @@ new file mode 100644
 +	return domain.FileInfo{Fname: filepath.Base(path), Fmode: os.ModeDir | 0555, FisDir: true, FmodTime: time.Now()}, true, nil
 +}
 diff --git a/sysbox-fs/mount/infoParser.go b/sysbox-fs/mount/infoParser.go
+index b891cfb..7a8209a 100644
 --- a/sysbox-fs/mount/infoParser.go
 +++ b/sysbox-fs/mount/infoParser.go
-@@ -48,13 +48,13 @@
+@@ -48,13 +48,13 @@ import (
  	"bufio"
  	"bytes"
  	"fmt"
@@ -864,7 +874,7 @@ diff --git a/sysbox-fs/mount/infoParser.go b/sysbox-fs/mount/infoParser.go
  )
  
  // mountInfoParser holds info about a process' mountpoints, and can be queried
-@@ -1067,3 +1067,32 @@
+@@ -1067,3 +1067,32 @@ func (mi *mountInfoParser) MountInode(mp string) uint64 {
  
  	return 0
  }
@@ -898,6 +908,7 @@ diff --git a/sysbox-fs/mount/infoParser.go b/sysbox-fs/mount/infoParser.go
 +	return result
 +}
 diff --git a/sysbox-fs/mount/service.go b/sysbox-fs/mount/service.go
+index 16d57a3..c664fd0 100644
 --- a/sysbox-fs/mount/service.go
 +++ b/sysbox-fs/mount/service.go
 @@ -17,6 +17,8 @@
@@ -909,7 +920,7 @@ diff --git a/sysbox-fs/mount/service.go b/sysbox-fs/mount/service.go
  	"strings"
  
  	"github.com/nestybox/sysbox-fs/domain"
-@@ -129,3 +131,27 @@
+@@ -129,3 +131,27 @@ func (mts *MountService) NewMountHelper() domain.MountHelperIface {
  func (mts *MountService) MountHelper() domain.MountHelperIface {
  	return mts.mh
  }
@@ -938,21 +949,23 @@ diff --git a/sysbox-fs/mount/service.go b/sysbox-fs/mount/service.go
 +	return nil, fmt.Errorf("registered pre-exec sysfs root missing")
 +}
 diff --git a/sysbox-fs/seccomp/mount.go b/sysbox-fs/seccomp/mount.go
+index dabcc20..4dbc167 100644
 --- a/sysbox-fs/seccomp/mount.go
 +++ b/sysbox-fs/seccomp/mount.go
-@@ -345,6 +345,10 @@
- 	payload := m.createSysPayload(mip)
- 	if payload == nil {
+@@ -358,6 +358,10 @@ func (m *mountSyscallInfo) processSysMount(
  		return nil, fmt.Errorf("Could not construct sysfsMount payload")
-+	}
-+
-+	if response, handled, err := m.processNestedSysMount(); handled {
-+		return response, err
  	}
  
++	if response, handled, err := m.processNestedSysMount(); handled {
++		return response, err
++	}
++
  	// Create nsenter-event envelope.
+ 	nss := m.tracer.service.nss
+ 	event := nss.NewEvent(
 diff --git a/sysbox-fs/seccomp/sysfs_transfer.go b/sysbox-fs/seccomp/sysfs_transfer.go
 new file mode 100644
+index 0000000..fb83c9a
 --- /dev/null
 +++ b/sysbox-fs/seccomp/sysfs_transfer.go
 @@ -0,0 +1,58 @@
@@ -1015,9 +1028,10 @@ new file mode 100644
 +	return m.tracer.createSuccessResponse(m.reqId), true, nil
 +}
 diff --git a/sysbox-fs/state/container.go b/sysbox-fs/state/container.go
+index 39a321e..bf00967 100644
 --- a/sysbox-fs/state/container.go
 +++ b/sysbox-fs/state/container.go
-@@ -19,7 +19,9 @@
+@@ -19,7 +19,9 @@ package state
  import (
  	"fmt"
  	"io"
@@ -1027,7 +1041,7 @@ diff --git a/sysbox-fs/state/container.go b/sysbox-fs/state/container.go
  	"time"
  
  	"github.com/nestybox/sysbox-fs/domain"
-@@ -31,18 +33,20 @@
+@@ -31,18 +33,20 @@ import (
  // Container type to represent all the container-state relevant to sysbox-fs.
  type container struct {
  	sync.RWMutex
@@ -1060,7 +1074,7 @@ diff --git a/sysbox-fs/state/container.go b/sysbox-fs/state/container.go
  	mountInfoParser domain.MountInfoParserIface // Per container mountinfo DB & parser
  	dataStore       map[string][]byte           // Per container data store for FUSE handlers (procfs, sysfs, etc); maps fuse path to data.
  	initProc        domain.ProcessIface         // container's init process
-@@ -487,3 +491,33 @@
+@@ -499,3 +503,33 @@ func (c *container) SetRegistrationCompleted() {
  	defer c.intLock.Unlock()
  	c.regCompleted = true
  }
@@ -1095,9 +1109,10 @@ diff --git a/sysbox-fs/state/container.go b/sysbox-fs/state/container.go
 +	return true, false, snapshot.uid, snapshot.gid
 +}
 diff --git a/sysbox-fs/state/containerDB.go b/sysbox-fs/state/containerDB.go
+index 0a39216..694c7e5 100644
 --- a/sysbox-fs/state/containerDB.go
 +++ b/sysbox-fs/state/containerDB.go
-@@ -18,6 +18,7 @@
+@@ -18,6 +18,7 @@ package state
  
  import (
  	"fmt"
@@ -1105,7 +1120,7 @@ diff --git a/sysbox-fs/state/containerDB.go b/sysbox-fs/state/containerDB.go
  	"sync"
  	"time"
  
-@@ -278,6 +279,25 @@
+@@ -284,6 +285,25 @@ func (css *containerStateService) ContainerUpdate(c domain.ContainerIface) error
  
  	// Update the existing container-state struct with the one being received.
  	// Only 'creation-time' attribute is supported for now.
@@ -1133,6 +1148,7 @@ diff --git a/sysbox-fs/state/containerDB.go b/sysbox-fs/state/containerDB.go
  
 diff --git a/sysbox-fs/sysfstransfer/transfer.go b/sysbox-fs/sysfstransfer/transfer.go
 new file mode 100644
+index 0000000..3f67a0b
 --- /dev/null
 +++ b/sysbox-fs/sysfstransfer/transfer.go
 @@ -0,0 +1,477 @@

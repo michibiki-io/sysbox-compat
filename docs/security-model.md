@@ -48,10 +48,12 @@ against the expected path. Protected transfers use the authorized descriptor.
 The same-User route keeps the registered protection mounts and their attributes.
 The direct-child route also locks the protections before attachment.
 
-The existing dispatch still decides which operations need emulation. The
-fallback changes permitted attributes on one pinned mount and retains existing
-security restrictions. Unsupported flag combinations fail. The target path
-travels over the private worker socket.
+The existing dispatch decides which operations need emulation. The FUSE worker
+applies permitted attribute changes to one pinned mount and retains existing
+security restrictions. It rejects unsupported flag combinations and returns
+the resolved path over the private socket. For an unmanaged mount's read-only
+remount, upstream executes the checked request using the resolved path in the
+requester's namespaces.
 Old-root detachment requires the immutable-unmount option, a separate Mount
 namespace and a non-shared old root stacked on the new FUSE root. The worker
 uses the pinned old root. It leaves the normal procfs and sysfs unmount policy
@@ -70,7 +72,7 @@ descriptor. If the deadline expires, the daemon returns `ETIMEDOUT`. An action
 that already finished in the kernel may have taken effect before its reply
 was lost. The pinned upstream reaper uses
 `TryLock` and `Wait4(..., WNOHANG, ...)`.
-[Upstream reaper implementation](https://github.com/nestybox/sysbox-fs/blob/c3d2ebc65102e32e74e383675f03b45556326888/nsenter/reaper.go#L78-L90)
+[Upstream reaper implementation](https://github.com/nestybox/sysbox-fs/blob/201ec1380ba5af0c8a677b718c7c3805af2b280c/nsenter/reaper.go#L78-L90)
 
 `pipe-max-size` is a global kernel value. Its read path uses the trusted
 procfs directly to keep FUSE reads out of the requester's mount namespace.
@@ -168,9 +170,10 @@ procfd はスレッドから複製し、想定したパスと照合します。�
 渡します。同じ User 名前空間では登録済みのマウントと属性を維持し、直接の子では
 取り付け前に保護マウントをロックします。
 
-エミュレーションの要否は既存の振り分けで判定します。代替経路でマウント属性を変更する
-場合は、許可された属性を固定済みの一つのマウントに適用し、既存の保護を維持します。
-対応外のフラグの組み合わせは失敗します。対象パスは専用ソケットで渡します。旧ルートを解除できるのは、
+エミュレーションの要否は既存の振り分けで判定します。FUSE ワーカーは許可された属性を固定済みの一つの
+マウントに適用し、既存の保護を維持します。対応外のフラグの組み合わせを拒否し、解決した対象パスは
+専用ソケットで返します。管理対象外のマウントを読み取り専用にする remount は、上流の処理が検査済みの
+要求と解決したパスを使い、要求元の名前空間で実行します。旧ルートを解除できるのは、
 immutable unmount を許可しており、専用の Mount 名前空間で新しい FUSE ルートの上に
 非共有の旧ルートが重なる場合です。解除にはその FD を使います。procfs と sysfs の通常の
 解除判定は引き続き適用します。管理下のベースマウントの remount と非再帰 bind、
@@ -185,7 +188,7 @@ immutable unmount を許可しており、専用の Mount 名前空間で新し�
 マウント構成を読み取ります。すでに認可した対象の FD は待機中も保持する場合があります。
 期限に達すると `ETIMEDOUT` を返します。カーネル内で操作が完了してから応答が
 失われた場合は、変更が反映されていることがあります。固定版 upstream の reaper は `TryLock` と `Wait4(..., WNOHANG, ...)` を使います。
-[upstream の reaper 実装](https://github.com/nestybox/sysbox-fs/blob/c3d2ebc65102e32e74e383675f03b45556326888/nsenter/reaper.go#L78-L90)
+[upstream の reaper 実装](https://github.com/nestybox/sysbox-fs/blob/201ec1380ba5af0c8a677b718c7c3805af2b280c/nsenter/reaper.go#L78-L90)
 
 `pipe-max-size` はカーネル全体の値です。読み取りには信頼済みの procfs を使い、
 要求元の Mount 名前空間に入り直す処理を避けます。書き込みは拒否します。
